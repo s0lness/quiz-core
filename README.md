@@ -5,7 +5,7 @@ TypeScript sources with no build step, used by a geography quiz, a time-telling 
 ## Install
 
 ```sh
-bun add github:s0lness/quiz-core#v3.0.0 ts-fsrs@^5
+bun add github:s0lness/quiz-core#v4.0.0 ts-fsrs@^6.0.1
 ```
 
 Imports are per module, as TypeScript sources: the app's bundler (Vite, `bun build`) compiles them.
@@ -17,6 +17,7 @@ Imports are per module, as TypeScript sources: the app's bundler (Vite, `bun bui
 | `@s0lness/quiz-core/io` | The `Io` interface (`read`, `write`, `request`) every module goes through, and `browserIo` over `localStorage` and `fetch` |
 | `@s0lness/quiz-core/store` | A key-value store of timestamped entries: the newest `ts` wins, deletions are tombstones, snapshots for undo |
 | `@s0lness/quiz-core/cards` | FSRS cards on top of a store: `rate` from a right/wrong answer and its speed, `counts`, `nextDue`, `isDue`, `retrievability` |
+| `@s0lness/quiz-core/scheduler` | FSRS-7 on plain cards: `next` after an answer, `recall` now |
 | `@s0lness/quiz-core/log` | Bounded queues of answer rows and test results, waiting to be sent |
 | `@s0lness/quiz-core/sync` | Offline-first sync of the stores and the log against `/api/sync` and `/api/log` |
 | `@s0lness/quiz-core/test` | Test mode: draw without replacement, score, median, duration formats |

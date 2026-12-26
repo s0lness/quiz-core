@@ -25,6 +25,9 @@ bun run check   # bun test (tests/) then tsc --noEmit
   `<prefix>:fsrs` and `<prefix>:fsrs:dirty`. `params` (retention, weights) is read at every rating, the scheduler is
   rebuilt when they change. The Review pick stays in each app: it builds on `live`, `isDue` and `retrievability` (or
   `recall`, with the current parameters).
+- `src/scheduler.ts`: `createScheduler({ retention, weights, steps, fuzz, maxDays })`, the only place that knows FSRS-7
+  (`ts-fsrs` 6): `next(card, grade, now)` and `recall(card, now)` on plain `SCard`s. `steps: false`: no same-day step,
+  whole days, at least one. `maxDays` is 365 unless given.
 - `src/log.ts`: `createLog<Row extends { id }>({ prefix, io })`, queues `<prefix>:logq` and `<prefix>:testq` bounded
   at 5,000 and 500. `logAnswer` (fresh id and `ts`) or `add` (row as is), `remove(id)` while it is queued,
   `localRows(keep)`.
@@ -45,7 +48,10 @@ Bump the version in `package.json`, commit and push a `vX.Y.Z` tag on `main`. In
   with `bun build`.
 - CRITICAL: `mergeRemote` merges into the current local state, a local entry with a strictly newer `ts` stays. Never
   a bulk replace.
-- `ts-fsrs` stays on 5 (peer dependency `^5`): 6 is a different API.
+- `SCard.stability` is the delay in days at which recall falls to 90 %, whatever the model: every threshold and label
+  relies on it. The two FSRS-7 memory traces are in `traces`; a card without them was written by FSRS-6 and is read
+  as is until its next answer.
+- The FSRS-7 default weights give very long intervals under 0.8 retention: pass weights trained on the user log.
 - Storage keys, wire fields and each app's D1 tables never change (`maps:`, `time:`, `<prefix>:fsrs`, `carte` in a
   test row): renaming them would orphan the data already on devices and in D1.
 - User-facing strings are French (`BUCKETS`, `fmtInterval`, `fmtSec`, `fmtDur`): the three apps are in French.

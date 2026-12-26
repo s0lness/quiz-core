@@ -60,3 +60,17 @@ test("FSRS parameters are read again at every rating", () => {
   const b = c.previewIntervals("k1", new Date(now.getTime() + 2 * 86_400_000))[Rating.Good]!;
   expect(b).toBeLessThan(a);
 });
+
+test("a card written by FSRS-6 is read and moves to FSRS-7 at its next answer", () => {
+  const c = createCards({ prefix: "t", io: memory(), slowMs: 8000, fastMs: 2500 });
+  const old = { due: "2026-01-06T00:00:00.000Z", stability: 5, difficulty: 4, learning_steps: 0, reps: 3, lapses: 1, state: 2 as const, last_review: "2026-01-01T00:00:00.000Z" };
+  c.mergeRemote([{ key: "k", state: { c: old }, ts: 1 }]);
+  const now = new Date("2026-01-06T00:00:00Z");
+  expect(c.recall(c.live("k")!, now.getTime())).toBeGreaterThan(0.5);
+  const shown = c.previewIntervals("k", now)[Rating.Good]!;
+  c.rateGrade("k", Rating.Good, now);
+  const after = c.live("k")!;
+  expect(Date.parse(after.due) - now.getTime()).toBe(shown);
+  expect(after).toMatchObject({ reps: 4, lapses: 1, state: 2 });
+  expect(after.traces).toHaveLength(2);
+});

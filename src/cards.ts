@@ -1,5 +1,6 @@
-import { fsrs, generatorParameters, createEmptyCard, Rating, State, type Card, type Grade } from "ts-fsrs";
+import { Rating, State, type Grade } from "ts-fsrs";
 import type { Io } from "./io";
+import { createScheduler, type SCard, type Scheduler } from "./scheduler";
 import { createStore, type Wire as WireOf } from "./store";
 
 export const MASTERED_DAYS = 21;
@@ -7,18 +8,7 @@ export const SOLID_DAYS = 7;
 export const BUCKETS = ["maîtrisé", "solide", "à revoir", "en apprentissage", "jamais vu"] as const;
 export const GRADES: Grade[] = [Rating.Again, Rating.Hard, Rating.Good, Rating.Easy];
 
-export interface SCard {
-  due: string;
-  stability: number;
-  difficulty: number;
-  elapsed_days: number;
-  scheduled_days: number;
-  learning_steps: number;
-  reps: number;
-  lapses: number;
-  state: State;
-  last_review?: string;
-}
+export type { SCard };
 /** `intro`: local day of the first review. `del`: tombstone of a reset. */
 export interface Rec { c?: SCard; intro?: string; del?: 1; ts: number }
 export type RecState = Omit<Rec, "ts">;
@@ -26,7 +16,7 @@ export type Wire = WireOf<Rec>;
 export interface Seen { id: string; stability: number; reps: number; lapses: number }
 export interface Counts { due: number; fresh: number }
 
-const F = fsrs(generatorParameters({ enable_fuzz: true }));
+const F = createScheduler();
 
 export const cardKey = (deck: string, mode: string, id: string): string => `${deck}:${mode}:${id}`;
 
@@ -46,23 +36,12 @@ export function fmtInterval(ms: number): string {
   return `${String(y).replace(".", ",")} an${y >= 2 ? "s" : ""}`;
 }
 
-function hydrate(s: SCard): Card {
-  return { ...s, due: new Date(s.due), last_review: s.last_review ? new Date(s.last_review) : undefined };
-}
-function serialize(c: Card): SCard {
-  return {
-    due: c.due.toISOString(), stability: c.stability, difficulty: c.difficulty, elapsed_days: c.elapsed_days,
-    scheduled_days: c.scheduled_days, learning_steps: c.learning_steps, reps: c.reps, lapses: c.lapses,
-    state: c.state, last_review: c.last_review?.toISOString(),
-  };
-}
-
 /** Due at its time, never early. */
 export const isDue = (c: SCard, now: number): boolean => Date.parse(c.due) <= now;
 
-export const retrievability = (c: SCard, now: number): number => F.get_retrievability(hydrate(c), new Date(now), false);
+export const retrievability = (c: SCard, now: number): number => F.recall(c, now);
 
-export interface FsrsParams { retention?: number; weights?: number[] }
+export interface FsrsParams { retention?: number; weights?: readonly number[] }
 
 export interface CardsOptions {
   /** storage key prefix: `<prefix>:fsrs`, `<prefix>:fsrs:dirty` */
@@ -78,12 +57,12 @@ export interface CardsOptions {
 export function createCards({ prefix, io, slowMs, fastMs, params }: CardsOptions) {
   const store = createStore<Rec>({ storageKey: `${prefix}:fsrs`, io });
   let paramsKey = "", scheduler = F;
-  const currentScheduler = (): typeof F => {
+  const currentScheduler = (): Scheduler => {
     if (!params) return F;
     const p = params(), k = JSON.stringify([p.retention, p.weights]);
     if (k !== paramsKey) {
       paramsKey = k;
-      scheduler = fsrs(generatorParameters({ enable_fuzz: true, ...(p.retention ? { request_retention: p.retention } : {}), ...(p.weights ? { w: p.weights } : {}) }));
+      scheduler = createScheduler(p);
     }
     return scheduler;
   };
@@ -103,9 +82,8 @@ export function createCards({ prefix, io, slowMs, fastMs, params }: CardsOptions
   /** For a chosen grade (flashcards); pass the same `now` as previewIntervals to keep the interval shown. */
   function rateGrade(key: string, g: Grade, now = new Date()): Grade {
     const prev = live(key);
-    const next = currentScheduler().next(prev ? hydrate(prev) : createEmptyCard(now), now, g).card;
     const intro = prev ? (store.get(key)?.intro ?? today(now)) : today(now);
-    store.set(key, { c: serialize(next), intro, ts: Date.now() });
+    store.set(key, { c: currentScheduler().next(prev, g, now), intro, ts: Date.now() });
     return g;
   }
 
@@ -113,9 +91,8 @@ export function createCards({ prefix, io, slowMs, fastMs, params }: CardsOptions
 
   function previewIntervals(key: string, now = new Date()): Record<number, number> {
     const prev = live(key);
-    const log = currentScheduler().repeat(prev ? hydrate(prev) : createEmptyCard(now), now);
     const out: Record<number, number> = {};
-    for (const g of GRADES) out[g] = log[g].card.due.getTime() - now.getTime();
+    for (const g of GRADES) out[g] = Date.parse(currentScheduler().next(prev, g, now).due) - now.getTime();
     return out;
   }
 
@@ -169,7 +146,7 @@ export function createCards({ prefix, io, slowMs, fastMs, params }: CardsOptions
 
   const { pending, markSent, mergeRemote, hasPending, wipeLocal, snapshot, restore, keyPrefix, entries } = store;
   /** The recall probability of a card now, with the current parameters. */
-  const recall = (c: SCard, now: number): number => currentScheduler().get_retrievability(hydrate(c), new Date(now), false);
+  const recall = (c: SCard, now: number): number => currentScheduler().recall(c, now);
 
   return {
     live, gradeFor, rate, rateGrade, previewIntervals, counts, nextDue, mastered, progress, resetDeck, recall,
