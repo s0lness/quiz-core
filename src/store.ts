@@ -22,11 +22,17 @@ export function createStore<R extends Entry>({ storageKey, io, keyPrefix }: Stor
   let dirty = new Set<string>(load<string[]>(DIRTY, []));
   const save = (): void => io.write([storageKey, JSON.stringify(recs)], [DIRTY, JSON.stringify([...dirty])]);
 
+  function absorb(): void {
+    for (const [k, r] of Object.entries(load<Record<string, R>>(storageKey, {}))) if (!recs[k] || r.ts > recs[k]!.ts) recs[k] = r;
+    for (const k of load<string[]>(DIRTY, [])) dirty.add(k);
+  }
+
   const get = (key: string): R | undefined => recs[key];
   /** Every entry, tombstones included, without a copy: read it, never modify it. */
   const entries = (): readonly (readonly [string, Readonly<R>])[] => Object.entries(recs);
 
   function set(key: string, r: R): void {
+    absorb();
     recs[key] = r;
     dirty.add(key);
     save();
@@ -34,6 +40,7 @@ export function createStore<R extends Entry>({ storageKey, io, keyPrefix }: Stor
 
   /** Several writes, one save. */
   function setMany(rs: [string, R][]): void {
+    absorb();
     for (const [k, r] of rs) { recs[k] = r; dirty.add(k); }
     save();
   }
@@ -52,12 +59,14 @@ export function createStore<R extends Entry>({ storageKey, io, keyPrefix }: Stor
 
   /** After a send: forgets the dirty keys whose local ts has not moved since. */
   function markSent(sent: Wire[]): void {
+    absorb();
     for (const w of sent) if (recs[w.key]?.ts === w.ts) dirty.delete(w.key);
     save();
   }
 
   /** CRITICAL: merges into the CURRENT local state, a local entry with a strictly newer ts stays. Never a bulk replace. */
   function mergeRemote(rows: Wire<R>[]): number {
+    absorb();
     let changed = 0;
     for (const w of rows) {
       const local = recs[w.key];

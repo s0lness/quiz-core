@@ -1,6 +1,6 @@
 {
   "name": "@s0lness/quiz-core",
-  "version": "4.0.0",
+  "version": "4.0.1",
   "type": "module",
   "repository": "github:s0lness/quiz-core",
   "files": [

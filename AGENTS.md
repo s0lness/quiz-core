@@ -48,6 +48,8 @@ Bump the version in `package.json`, commit and push a `vX.Y.Z` tag on `main`. In
   with `bun build`.
 - CRITICAL: `mergeRemote` merges into the current local state, a local entry with a strictly newer `ts` stays. Never
   a bulk replace.
+- Two tabs share one storage: every write first takes in what the other tab stored since (`absorb`, most recent `ts`
+  wins), otherwise the stale tab erases its cards and its queue.
 - `SCard.stability` is the delay in days at which recall falls to 90 %, whatever the model: every threshold and label
   relies on it. The two FSRS-7 memory traces are in `traces`; a card without them was written by FSRS-6 and is read
   as is until its next answer.
